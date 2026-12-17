@@ -60,7 +60,7 @@ section>.mesbar h2{font-size:28px;padding-top:10px}
 .card{background:var(--card);border-radius:22px;padding:20px;margin:14px 0;box-shadow:var(--sh)}
 .card h3{font-size:18px;margin-bottom:14px}
 form.lanc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-form.lanc .full{grid-column:1/-1}
+.lanc .full{grid-column:1/-1}
 label{display:grid;gap:6px;font-size:13px;color:var(--mute);font-weight:500}
 input,select{background:var(--soft);border:1.5px solid transparent;border-radius:14px;padding:11px 14px;min-height:48px;width:100%;transition:border-color .2s,background .2s}
 input:focus,select:focus{outline:none;border-color:var(--acc);background:var(--card)}
@@ -255,6 +255,21 @@ details.tbl summary{color:var(--mute);font-size:13px;padding-top:12px}
   <div class="card" id="fech"></div>
 </div>
 
+<div id="edModal" hidden style="position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.45);display:grid;place-items:end center;padding:12px">
+  <form class="card" id="edForm" style="width:min(520px,100%);margin:0 0 calc(env(safe-area-inset-bottom) + 8px);max-height:90vh;overflow:auto">
+    <h3 id="edTit">Editar lançamento</h3>
+    <div class="lanc" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+      <div class="seg full" id="edTipoBox" role="group" aria-label="Tipo"><button type="button" data-edt="gasto">Gasto</button><button type="button" data-edt="renda">Renda</button></div>
+      <label class="full"><span id="edVl">Valor (R$)</span><input class="big num" id="edValor" inputmode="decimal" autocomplete="off"></label>
+      <label class="full">Descrição<input id="edDesc" autocomplete="off"></label>
+      <label id="edCatL">Categoria<select id="edCat"></select></label>
+      <label id="edMesL"><span id="edMesT">Mês</span><input type="month" id="edMes"></label>
+      <label id="edNL">Nº de parcelas<input type="number" id="edN" min="1" max="120" inputmode="numeric"></label>
+      <label id="edQuemL">Quem lançou<select id="edQuem"></select></label>
+    </div>
+    <p class="legend" id="edInfo" style="margin:10px 0 0"></p>
+    <div class="acts" style="margin-top:14px"><button class="btn">Salvar alterações</button><button type="button" class="btn ghost" id="edCancel">Cancelar</button></div>
+  </form></div>
 <div class="wrap" id="rodape"><div class="card"><h3>Backup e conexão</h3>
   <p class="legend" id="nuvemInfo" style="margin:-6px 0 12px"></p>
   <div class="acts"><button class="btn ghost" id="bkExp" type="button">Baixar backup</button><label class="btn ghost" style="display:grid;place-items:center;cursor:pointer;flex:1 1 200px;color:var(--ink);font-size:16px">Importar backup<input type="file" id="bkImp" accept=".json,application/json" hidden></label><button class="btn ghost" id="sairNuvem" type="button">Sair / entrar com outra senha</button></div>
@@ -358,7 +373,7 @@ $('pct').onchange=()=>put('divisao',mes,{casa:+$('pct').value});
 
 /* excluir com confirmação no próprio botão */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(!b)return;const id=b.dataset.id;
-  if(b.dataset.op==='ed')editar(id);
+  if(b.dataset.op==='ed')abreEdicao('l',id);
   else if(b.dataset.op==='ex'){if(b.dataset.ok){del(id)}else{b.dataset.ok=1;b.textContent='Confirmar exclusão';b.classList.add('warn');setTimeout(()=>{if(b.isConnected){delete b.dataset.ok;b.textContent='Excluir';b.classList.remove('warn')}},4000)}}
   else if(b.dataset.op==='meta'){const inp=$(b.dataset.id);const v=parseV(inp.value);put('config','geral',Object.assign({},S.cfg,{[b.dataset.k]:v>0?v:0}))}
 });
@@ -367,7 +382,7 @@ const PAL=['#ff5a1f','#2f7bf6','#10a36b','#9b5cf6','#e0478f','#e5a50a','#0fa3b1'
 const bolha=c=>{let h=0;for(const ch of String(c||''))h=(h*31+ch.charCodeAt(0))%997;const k=c==='Renda'?'#10a36b':PAL[h%PAL.length];return `<span class="ic" style="background:${k}22;color:${k}" aria-hidden="true">${esc(String(c||'?').charAt(0))}</span>`};
 const item=l=>`<li>${bolha(l.tipo==='renda'?'Renda':l.tipo==='pagcasa'?'Casa':l.tipo==='prev'?'Previdência':l.tipo==='pic'?'PIC':l.cat)}<div><div class="d1">${esc(l.desc)}${tagQuem(l.quem&&l.quem!=='Casal'?l.quem:'')}</div><div class="d2">${l.tipo==='renda'?'Renda':l.tipo==='pagcasa'?'Pagamento da casa':l.tipo==='prev'?'Aporte previdência':l.tipo==='pic'?'Aporte PIC':esc(l.cat)}</div></div>
   <div class="v num ${l.tipo==='renda'||l.tipo==='prev'||l.tipo==='pic'?'sobra':''}">${l.tipo==='renda'||l.tipo==='prev'||l.tipo==='pic'?'+ ':'− '}${brl(l.valor)}</div>
-  ${l.auto?'':`<div class="ops">`}${l.auto?'':l.tipo==='pagcasa'||l.tipo==='prev'||l.tipo==='pic'?'':`<button class="mini" data-op="ed" data-id="${esc(l.id)}">Editar</button>`}${l.auto?'':`<button class="mini" data-op="ex" data-id="${esc(l.id)}">Excluir</button></div>`}</li>`;
+  ${l.auto?'':`<div class="ops">`}${l.auto?'':`<button class="mini" data-op="ed" data-id="${esc(l.id)}">Editar</button>`}${l.auto?'':`<button class="mini" data-op="ex" data-id="${esc(l.id)}">Excluir</button></div>`}</li>`;
 
 
 /* ===== compras parceladas ===== */
@@ -386,7 +401,7 @@ const pcItem=(p,k,ops)=>{const x=parcInfo(p,k),pago=Math.min(Math.max(x.i,0),p.n
   const falta=x.i<1?p.n:x.i>p.n?0:p.n-x.i;
   return `<li>${bolha(p.cat)}<div><div class="d1">${esc(p.desc)}${tagQuem(p.quem)}${x.ativa?`<span class="tag">${x.i}/${p.n}</span>`:''}</div><div class="d2">${st} · ${falta?`faltam ${falta} (${brl(falta*p.vp)})`:'nenhuma parcela restante'} · termina em ${esc(nomeMes(x.fim))}</div></div>
   <div class="v num">${brl(p.vp)}<div class="d2" style="font-weight:400">por mês</div></div>
-  <div class="bar2"><i style="width:${pago/p.n*100}%"></i></div>${ops?`<div class="ops"><button class="mini" data-pcdel="${esc(p.id)}">Excluir</button></div>`:''}</li>`};
+  <div class="bar2"><i style="width:${pago/p.n*100}%"></i></div><div class="ops"><button class="mini" data-pced="${esc(p.id)}">Editar</button>${ops?`<button class="mini" data-pcdel="${esc(p.id)}">Excluir</button>`:''}</div></li>`};
 function renderParc(){
   const todas=Object.values(S.parc||{}).sort((a,b)=>a.inicio.localeCompare(b.inicio)||a.criado-b.criado);
   const at=todas.filter(p=>parcInfo(p,mes).ativa);
@@ -766,6 +781,39 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-goan
     mes=String(+Y+1)+'-01';anoRel=Y;renderAno();
   }
 });
+
+
+/* ===== edição de qualquer lançamento ===== */
+let ED=null;
+function abreEdicao(kind,id){
+  const o=kind==='p'?S.parc[id]:S.lanc[id];if(!o)return;ED={kind,id,tipo:o.tipo||'gasto'};
+  const cats=CATS.includes(o.cat)||!o.cat?CATS:[...CATS,o.cat];
+  $('edCat').innerHTML=cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  $('edQuem').innerHTML=['',...PESSOAS,'Casal'].map(p=>`<option value="${esc(p)}">${p?esc(p==='Casal'?'Fixo do casal':p):'Sem identificação'}</option>`).join('');
+  const isP=kind==='p',fx=!isP&&o.fixo,tp=o.tipo;
+  $('edTit').textContent=isP?'Editar compra parcelada':fx?'Editar gasto fixo do mês':tp==='renda'||tp==='gasto'?'Editar lançamento':tp==='pagcasa'?'Editar pagamento da casa':tp==='prev'?'Editar aporte da previdência':'Editar aporte do PIC';
+  $('edTipoBox').hidden=isP||fx||!(tp==='renda'||tp==='gasto');
+  document.querySelectorAll('[data-edt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.edt===ED.tipo));
+  $('edVl').textContent=isP?'Valor de cada parcela (R$)':'Valor (R$)';
+  $('edValor').value=fmtIn(isP?o.vp:o.valor);$('edDesc').value=o.desc||'';
+  $('edCatL').hidden=!(isP||ED.tipo==='gasto');$('edCat').value=o.cat||'Outros';
+  $('edMesL').hidden=!!fx;$('edMesT').textContent=isP?'1ª parcela em':'Mês';$('edMes').value=isP?o.inicio:o.mes;
+  $('edNL').hidden=!isP;$('edN').value=isP?o.n:'';
+  $('edQuemL').hidden=!!fx;$('edQuem').value=o.quem||'';
+  $('edInfo').textContent=fx?'Para mudar o mês ou o nome de um gasto fixo, use "Gerenciar gastos fixos".':isP?'As parcelas dos meses são recalculadas com os novos dados.':'';
+  $('edModal').hidden=false;setTimeout(()=>$('edValor').focus(),50);
+}
+document.querySelectorAll('[data-edt]').forEach(b=>b.onclick=()=>{ED.tipo=b.dataset.edt;document.querySelectorAll('[data-edt]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('edCatL').hidden=ED.tipo!=='gasto'});
+$('edCancel').onclick=()=>{$('edModal').hidden=true;ED=null};
+$('edModal').addEventListener('click',e=>{if(e.target.id==='edModal'){$('edModal').hidden=true;ED=null}});
+$('edForm').onsubmit=e=>{e.preventDefault();if(!ED)return;const v=parseV($('edValor').value);if(!(v>0)){$('edValor').focus();return}
+  if(ED.kind==='p'){const o=S.parc[ED.id];const n=Math.max(1,parseInt($('edN').value,10)||o.n);
+    put('parcelados',ED.id,{...o,vp:v,n,desc:$('edDesc').value.trim()||o.desc,cat:$('edCat').value,inicio:$('edMes').value||o.inicio,quem:$('edQuem').value||o.quem||''})}
+  else{const o=S.lanc[ED.id],tp=o.fixo?o.tipo:(o.tipo==='renda'||o.tipo==='gasto'?ED.tipo:o.tipo);
+    put('lancamentos',ED.id,{...o,tipo:tp,valor:v,desc:$('edDesc').value.trim()||o.desc,cat:tp==='gasto'?$('edCat').value:o.cat||'',mes:o.fixo?o.mes:($('edMes').value||o.mes),quem:o.fixo?o.quem:$('edQuem').value})}
+  $('edModal').hidden=true;ED=null};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pced]');if(b)abreEdicao('p',b.dataset.pced)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('edModal').hidden){$('edModal').hidden=true;ED=null}});
 
 function renderGraf(){
   const ult=[];for(let i=5;i>=0;i--)ult.push(somaMes(mes,-i));
