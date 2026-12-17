@@ -100,7 +100,7 @@ details summary::before{content:"+ "}details[open] summary::before{content:"− 
 .split input[type=range]{accent-color:var(--acc);min-height:44px;padding:0;border:0;background:none}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .two>div{background:var(--soft);border-radius:16px;padding:14px}
-.two>div:last-child{background:var(--acc2)}
+.two>div.hl{background:var(--acc2)}
 .two span{display:block;font-size:13px;color:var(--mute)}.two b{font-size:22px;font-weight:600}
 .empty{color:var(--mute);font-size:14px;padding:8px 0}
 table{width:100%;border-collapse:collapse;font-size:15px}
@@ -225,8 +225,13 @@ details.tbl summary{color:var(--mute);font-size:13px;padding-top:12px}
 <div class="wrap" id="finExtra">
   <div class="card"><h3>Para onde vai a sobra</h3>
     <div class="split">
-      <label>Pagamento Casa <span id="pctTxt">50%</span> · Investimentos <span id="pctTxt2">50%</span><input type="range" id="pct" min="0" max="100" step="5" value="50"></label>
-      <div class="two"><div><span>Vai para Pagamento Casa</span><b class="num" id="vCasa">R$ 0,00</b></div><div><span>Vai para Investimentos</span><b class="num" id="vInv">R$ 0,00</b></div></div>
+      <div class="two"><div><span>Previdência privada</span><b class="num" id="vPrev">R$ 0,00</b></div><div><span>PIC</span><b class="num" id="vPic">R$ 0,00</b></div><div class="hl"><span>Investimento Itaú (restante)</span><b class="num" id="vInv">R$ 0,00</b></div><div><span>Pagamento Casa</span><b class="num" id="vCasa">R$ 0,00</b></div></div>
+      <details><summary>Ajustar divisão</summary>
+        <div class="two" style="grid-template-columns:minmax(0,1fr);margin-top:10px">
+          <label>Valor mensal para a previdência (R$)<div class="acts"><input id="sbPrev" inputmode="decimal" class="num" aria-label="Valor para previdência"><button class="btn ghost" type="button" data-op="meta" data-id="sbPrev" data-k="sobraPrev">Salvar</button></div></label>
+          <label>Valor mensal para o PIC (R$)<div class="acts"><input id="sbPic" inputmode="decimal" class="num" aria-label="Valor para o PIC"><button class="btn ghost" type="button" data-op="meta" data-id="sbPic" data-k="sobraPic">Salvar</button></div></label>
+          <label>Do restante, parte para Pagamento Casa neste mês: <span id="pctTxt">0%</span> (Itaú fica com <span id="pctTxt2">100%</span>)<input type="range" id="pct" min="0" max="100" step="5" value="0"></label>
+        </div></details>
       <div class="legend" id="splitTxt"></div>
     </div>
   </div>
@@ -299,9 +304,9 @@ const doMes=k=>Object.values(S.lanc).filter(l=>l.mes===k).concat(parcDoMes(k));
 function resumo(k){
   const ls=doMes(k);let renda=0,gasto=0;
   ls.forEach(l=>{if(l.tipo==='renda')renda+=l.valor;else if(l.tipo==='gasto')gasto+=l.valor});
-  const sobra=renda-gasto,pc=(S.div[k]?.casa??S.cfg.pctPadrao??50);
-  const pos=Math.max(sobra,0);
-  return{renda,gasto,sobra,pc,casa:pos*pc/100,inv:pos*(100-pc)/100,ls};
+  const sobra=renda-gasto,pc=(S.div[k]?.casa??S.cfg.pctPadrao??0);
+  const pos=Math.max(sobra,0),prev=Math.min(pos,S.cfg.sobraPrev??600),pic=Math.min(pos-prev,S.cfg.sobraPic??40),resto=pos-prev-pic;
+  return{renda,gasto,sobra,pc,prev,pic,resto,casa:resto*pc/100,inv:resto*(100-pc)/100,ls};
 }
 const meses=()=>[...new Set(Object.values(S.lanc).map(l=>l.mes))].sort();
 
@@ -343,7 +348,7 @@ const PAL=['#ff5a1f','#2f7bf6','#10a36b','#9b5cf6','#e0478f','#e5a50a','#0fa3b1'
 const bolha=c=>{let h=0;for(const ch of String(c||''))h=(h*31+ch.charCodeAt(0))%997;const k=c==='Renda'?'#10a36b':PAL[h%PAL.length];return `<span class="ic" style="background:${k}22;color:${k}" aria-hidden="true">${esc(String(c||'?').charAt(0))}</span>`};
 const item=l=>`<li>${bolha(l.tipo==='renda'?'Renda':l.tipo==='pagcasa'?'Casa':l.tipo==='prev'?'Previdência':l.tipo==='pic'?'PIC':l.cat)}<div><div class="d1">${esc(l.desc)}${tagQuem(l.quem&&l.quem!=='Casal'?l.quem:'')}</div><div class="d2">${l.tipo==='renda'?'Renda':l.tipo==='pagcasa'?'Pagamento da casa':l.tipo==='prev'?'Aporte previdência':l.tipo==='pic'?'Aporte PIC':esc(l.cat)}</div></div>
   <div class="v num ${l.tipo==='renda'||l.tipo==='prev'||l.tipo==='pic'?'sobra':''}">${l.tipo==='renda'||l.tipo==='prev'||l.tipo==='pic'?'+ ':'− '}${brl(l.valor)}</div>
-  <div class="ops">${l.tipo==='pagcasa'||l.tipo==='prev'||l.tipo==='pic'?'':`<button class="mini" data-op="ed" data-id="${esc(l.id)}">Editar</button>`}<button class="mini" data-op="ex" data-id="${esc(l.id)}">Excluir</button></div></li>`;
+  ${l.auto?'':`<div class="ops">`}${l.auto?'':l.tipo==='pagcasa'||l.tipo==='prev'||l.tipo==='pic'?'':`<button class="mini" data-op="ed" data-id="${esc(l.id)}">Editar</button>`}${l.auto?'':`<button class="mini" data-op="ex" data-id="${esc(l.id)}">Excluir</button></div>`}</li>`;
 
 
 /* ===== compras parceladas ===== */
@@ -399,7 +404,7 @@ function renderFech(){
   const semQ=g.filter(l=>!l.fixo&&!PESSOAS.includes(quemDe(l))).reduce((s,l)=>s+l.valor,0),rSem=r.ls.filter(l=>l.tipo==='renda'&&!PESSOAS.includes(l.quem)).reduce((s,l)=>s+l.valor,0);
   const dg=a.gasto?(r.gasto-a.gasto)/a.gasto*100:null;
   if(!r.renda&&!r.gasto){$('fech').innerHTML=`<h3>Fechamento de ${esc(nomeMes(mes))}</h3><div class="empty">Quando houver lançamentos neste mês, o resumo aparece aqui.</div>`;return}
-  const nota=r.sobra<0?`Os gastos passaram da renda em ${brl(-r.sobra)}.`:`Sobraram ${brl(r.sobra)}: ${brl(r.casa)} para o Pagamento Casa e ${brl(r.inv)} para Investimentos.`;
+  const nota=r.sobra<0?`Os gastos passaram da renda em ${brl(-r.sobra)}.`:`Sobraram ${brl(r.sobra)}: ${brl(r.prev)} para a previdência, ${brl(r.pic)} para o PIC, ${brl(r.inv)} para o investimento Itaú`+(r.casa?` e ${brl(r.casa)} para o Pagamento Casa.`:'.');
   fechTxt=[`Fechamento de ${nomeMes(mes)} — Nossa Casa`,`Entrou: ${brl(r.renda)}`,`Saiu: ${brl(r.gasto)} (${pctS(r.gasto,r.renda)}% da renda)`,`Sobra: ${brl(r.sobra)}`,
     dg!==null?`Gastos ${dg>0?'subiram':'caíram'} ${Math.abs(dg).toFixed(0)}% em relação a ${nomeMes(ka)}`:'',
     top.length?`Maiores gastos: ${top.map(([c,v])=>c+' '+brl(v)).join(', ')}`:'',
@@ -432,8 +437,9 @@ function renderFin(){
   const p=r.renda?r.gasto/r.renda*100:0;$('bar').style.width=Math.min(p,100)+'%';$('bar').className=p>100?'over':'';
   $('barTxt').textContent=r.renda?`${p.toFixed(0)}% da renda já foi gasto`:'Lance a renda para ver quanto dela já foi gasto.';
   if(document.activeElement!==$('pct')){$('pct').value=r.pc;$('pct').oninput()}
-  $('vCasa').textContent=brl(r.casa);$('vInv').textContent=brl(r.inv);
-  $('splitTxt').textContent=r.sobra<0?'Os gastos passaram da renda: neste mês não sobra nada para dividir.':'A divisão vale para este mês; os valores entram automaticamente nas outras abas.';
+  $('vCasa').textContent=brl(r.casa);$('vInv').textContent=brl(r.inv);$('vPrev').textContent=brl(r.prev);$('vPic').textContent=brl(r.pic);
+  if(document.activeElement!==$('sbPrev'))$('sbPrev').value=fmtIn(S.cfg.sobraPrev??600);if(document.activeElement!==$('sbPic'))$('sbPic').value=fmtIn(S.cfg.sobraPic??40);
+  $('splitTxt').textContent=r.sobra<0?'Os gastos passaram da renda: neste mês não sobra nada para dividir.':`Da sobra saem primeiro ${brl(S.cfg.sobraPrev??600)} para a previdência e ${brl(S.cfg.sobraPic??40)} para o PIC; o restante vai para o investimento Itaú. Tudo entra sozinho na aba Investir.`;
   const ls=r.ls.filter(l=>l.tipo!=='pagcasa'&&l.tipo!=='prev'&&l.tipo!=='pic'&&!l.fixo&&!l.parc).sort((a,b)=>(a.tipo===b.tipo?b.criado-a.criado:a.tipo==='renda'?-1:1));
   if(!document.activeElement?.closest?.('#fixos,#fxGer'))renderFixos();
   $('lista').innerHTML=ls.length?ls.map(item).join(''):'<li class="empty">Nenhum lançamento neste mês ainda.</li>';
@@ -493,16 +499,17 @@ function renderCasa(){
 }
 
 function renderInv(){
-  const segH=`<div class="seg" style="margin:14px 0 4px;grid-template-columns:repeat(3,1fr)" role="group" aria-label="Tipo de investimento"><button type="button" data-isub="inv" aria-pressed="${invSub==='inv'}">Investimentos</button><button type="button" data-isub="prev" aria-pressed="${invSub==='prev'}">Previdência</button><button type="button" data-isub="pic" aria-pressed="${invSub==='pic'}">PIC</button></div>`;
+  const segH=`<div class="seg" style="margin:14px 0 4px;grid-template-columns:repeat(3,1fr)" role="group" aria-label="Tipo de investimento"><button type="button" data-isub="inv" aria-pressed="${invSub==='inv'}">Itaú</button><button type="button" data-isub="prev" aria-pressed="${invSub==='prev'}">Previdência</button><button type="button" data-isub="pic" aria-pressed="${invSub==='pic'}">PIC</button></div>`;
   if(invSub!=='inv')return renderConta(segH,invSub);
   renderInv2(segH);
 }
 const CONTAS={prev:{nome:'Previdência privada',curto:'previdência',ex:'Ex.: PGBL Itaú',cat:'Previdência',kS:'prevSaldo',kM:'metaPrev',kP:'prevPlano'},
   pic:{nome:'PIC',curto:'PIC',ex:'Ex.: PIC Itaú',cat:'PIC',kS:'picSaldo',kM:'metaPic',kP:'picPlano'}};
-const totConta=k=>(S.cfg[CONTAS[k].kS]||0)+Object.values(S.lanc).filter(l=>l.tipo===k).reduce((s,l)=>s+l.valor,0);
+const autoConta=k=>meses().map(m=>({m,v:resumo(m)[k]})).filter(x=>x.v>0).map(x=>({id:'auto_'+k+'_'+x.m,tipo:k,mes:x.m,valor:Math.round(x.v*100)/100,desc:'Da sobra do mês',cat:CONTAS[k].cat,criado:0,auto:true}));
+const totConta=k=>(S.cfg[CONTAS[k].kS]||0)+Object.values(S.lanc).filter(l=>l.tipo===k).concat(autoConta(k)).reduce((s,l)=>s+l.valor,0);
 const fmtIn=v=>v?v.toFixed(2).replace('.',','):'';
 function renderConta(segH,k){
-  const C=CONTAS[k],ap=Object.values(S.lanc).filter(l=>l.tipo===k).sort((a,b)=>b.mes.localeCompare(a.mes)||b.criado-a.criado);
+  const C=CONTAS[k],ap=Object.values(S.lanc).filter(l=>l.tipo===k).concat(autoConta(k)).sort((a,b)=>b.mes.localeCompare(a.mes)||b.criado-a.criado);
   const ini=S.cfg[C.kS]||0,aport=ap.reduce((s,l)=>s+l.valor,0),tot=ini+aport,ano=mes.slice(0,4),noAno=ap.filter(l=>l.mes.startsWith(ano)).reduce((s,l)=>s+l.valor,0);
   const meta=S.cfg[C.kM]||0,p=meta?Math.min(tot/meta*100,100):0;
   const pm={};ap.forEach(l=>pm[l.mes]=(pm[l.mes]||0)+l.valor);const ms=Object.keys(pm).sort().slice(-12),mx=Math.max(1,...ms.map(x=>pm[x]));
@@ -521,7 +528,7 @@ function renderConta(segH,k){
     <label>Plano / instituição<input id="aDesc" placeholder="${esc(C.ex)}" autocomplete="off" value="${esc(S.cfg[C.kP]||'')}"></label>
     <label>Mês<input type="month" id="aMes" value="${mes}"></label>
     <div class="acts full"><button class="btn">Registrar aporte</button></div></form>
-    <p class="legend" style="margin:10px 0 0">Esses aportes ficam separados e não mudam a sobra do mês.</p></div>
+    <p class="legend" style="margin:10px 0 0">Todo mês, a parte da sobra definida em Finanças entra aqui sozinha ("Da sobra do mês"). Use este campo só para aportes extras.</p></div>
   <div class="card"><h3>Meta da ${esc(C.curto)}</h3><div class="acts"><input style="flex:1" class="num" id="m_${k}" inputmode="decimal" placeholder="Ex.: 100.000,00" value="${fmtIn(meta)}" aria-label="Meta"><button class="btn" data-op="meta" data-id="m_${k}" data-k="${C.kM}">Salvar</button></div></div>
   <div class="card"><h3>Aportes por mês</h3>${ms.length?`<div class="cg">${ms.map(x=>`<div class="grp${x===mes?' cur':''}" data-tip="${esc(nomeMes(x))}<br>Aporte ${brl(pm[x])}"><span class="b" style="height:${pm[x]/mx*100}%;background:var(--c-inv);width:min(28px,60%)"></span></div>`).join('')}</div><div class="cx">${ms.map(x=>`<span>${esc(abrev(x))}</span>`).join('')}</div>`:'<div class="empty">Nenhum aporte registrado ainda.</div>'}</div>
   <div class="card"><h3>Aportes registrados</h3><ul class="list">${ap.length?ap.map(l=>item({...l,desc:l.desc+' · '+nomeMes(l.mes)})).join(''):'<li class="empty">Nenhum aporte registrado.</li>'}</ul></div>`;
@@ -534,7 +541,7 @@ function renderInv2(segH){
   const h=historico(),ini=S.cfg.invSaldo||0,tot=ini+h.reduce((s,x)=>s+x.inv,0),meta=S.cfg.metaInvest||0,p=meta?Math.min(tot/meta*100,100):0;
   const ano=mes.slice(0,4),noAno=h.filter(x=>x.k.startsWith(ano)).reduce((s,x)=>s+x.inv,0);
   $('tab-inv').innerHTML=`
-  <div class="mesbar"><h2 style="text-align:left;color:var(--ink)">Investimentos</h2></div>${segH}
+  <div class="mesbar"><h2 style="text-align:left;color:var(--ink)">Investimento Itaú</h2></div>${segH}
   <div class="gauge"><div class="figs">
     <div><span>Total acumulado</span><b class="num sobra">${brl(tot)}</b></div>
     <div><span>Em ${esc(ano)}</span><b class="num">${brl(noAno)}</b></div>
@@ -670,7 +677,7 @@ function renderGraf(){
 
   <div class="card"><h3>Metas gerais</h3><div class="big2">
     <div class="ring" style="color:var(--ink)">${anel(mC?pag/mC*100:0,'var(--c-casa)')}<b>Pagamento da casa</b><span>${mC?brl(pag)+' de '+brl(mC):'Defina a meta na aba Casa'}</span></div>
-    <div class="ring" style="color:var(--ink)">${anel(mI?totInv/mI*100:0,'var(--c-inv)')}<b>Investimentos</b><span>${mI?brl(totInv)+' de '+brl(mI):'Defina a meta na aba Investimentos'}</span></div>
+    <div class="ring" style="color:var(--ink)">${anel(mI?totInv/mI*100:0,'var(--c-inv)')}<b>Investimento Itaú</b><span>${mI?brl(totInv)+' de '+brl(mI):'Defina a meta na aba Investimentos'}</span></div>
     <div class="ring" style="color:var(--ink)">${anel(mP?sP/mP*100:0,'var(--c-inv)')}<b>Previdência privada</b><span>${mP?brl(sP)+' de '+brl(mP):'Defina a meta em Investimentos › Previdência'}</span></div>
     <div class="ring" style="color:var(--ink)">${anel(mK?sK/mK*100:0,'var(--c-inv)')}<b>PIC</b><span>${mK?brl(sK)+' de '+brl(mK):'Defina a meta em Investimentos › PIC'}</span></div></div></div>
 
