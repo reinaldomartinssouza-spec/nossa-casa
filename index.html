@@ -631,9 +631,79 @@ const diaNome=k=>{const h=new Date(),o=new Date(h.getFullYear(),h.getMonth(),h.g
 const porDia=(l,campo)=>{const g={};l.forEach(c=>{const k=diaK(c[campo]||c.criado);(g[k]=g[k]||[]).push(c)});return Object.keys(g).sort().reverse().map(k=>({sec:diaNome(k),l:g[k].sort((a,b)=>(b[campo]||b.criado)-(a[campo]||a.criado))}))};
 function addCompra(nome,qtd,sec){nome=String(nome||'').trim();if(!nome)return;
   const ja=Object.values(S.comp).find(c=>!c.ok&&c.nome.toLowerCase()===nome.toLowerCase());if(ja)return;
-  const id=novoId();put('compras',id,{id,nome,qtd:String(qtd||'').trim(),sec:sec||SECAUTO[nome]||compSec,ok:false,preco:0,criado:Date.now()})}
+  const id=novoId();put('compras',id,{id,nome,qtd:String(qtd||'').trim(),sec:sec||SECAUTO[nome]||secDe(nome)||compSec,ok:false,preco:0,criado:Date.now()})}
+
+/* ===== importar lista (foto, PDF ou texto) ===== */
+let impItens=[],impStatus='',impTxtAberto=false;
+const SECKW=[['Mercearia',/arroz|feij[ãa]o|macarr[ãa]o|a[çc][úu]car|\bcaf[ée]\b|[óo]leo|\bsal\b|farinha|fub[áa]|molho|extrato|azeite|biscoito|bolacha|achocolatado|aveia|milho|ervilha|sardinha|atum|tempero|vinagre|gelatina|lentilha|gr[ãa]o|polvilho|maionese|ketchup|mostarda|cereal|granola|leite condensado|creme de leite/i],
+ ['Hortifruti',/banana|\bma[çc][ãa]s?\b|laranja|lim[ãa]o|tomate|cebola|alho|batata|cenoura|alface|couve|repolho|abobrinha|ab[óo]bora|chuchu|piment|mam[ãa]o|melancia|mel[ãa]o|uva|abacaxi|manga|verdura|legume|fruta|cheiro|salsa|coentro|beterraba|pepino|mandioca|inhame|\bovos?\b/i],
+ ['Açougue',/carne|frango|peito|coxa|lingui[çc]a|bacon|patinho|ac[ée]m|alcatra|picanha|costela|moída|peixe|til[áa]pia|bife|f[íi]gado|cora[çc][ãa]o|lombo|pernil|calabresa/i],
+ ['Padaria',/p[ãa]o|bisnag|rosca|bolo|broa|torrada|biscoito de polvilho/i],
+ ['Frios e laticínios',/leite|queijo|manteiga|margarina|iogurte|requeij|presunto|mussarela|muçarela|creme de leite|nata|coalhada|mortadela|salame|peito de peru/i],
+ ['Bebidas',/refri|suco|[áa]gua mineral|cerveja|vinho|caf[ée] pronto|ch[áa] gelado|energ[ée]tico|coca/i],
+ ['Limpeza',/detergente|sab[ãa]o|amaciante|[áa]gua sanit|desinfet|esponja|vassoura|rodo|pano|alvejante|multiuso|limpa|lustra|saco de lixo|bombril|palha de a[çc]o|cloro|veja/i],
+ ['Higiene',/papel higi|sabonete|shampoo|xampu|condicionador|creme dental|pasta de dente|escova|desodorante|absorvente|fralda|cotonete|fio dental|len[çc]o|barbear|algod[ãa]o/i],
+ ['Pet',/ra[çc][ãa]o|areia|petisco|sach[êe]|pet\b|gato|cachorro/i]];
+const secDe=n=>{for(const[s,re]of SECKW)if(re.test(n))return s;return ''};
+const UN='kg|g|gr|grs|l|lt|lts|litros?|ml|un|und|unid|unidades?|p[çc]|pct|pcts|pacotes?|cx|caixas?|dz|d[úu]zias?|latas?|garrafas?|vidros?|potes?|ma[çc]os?|x';
+function parseLista(txt){
+  const linhas=String(txt||'').replace(/\t/g,' ').split(/\r?\n|;|•|·/).flatMap(l=>(/,/.test(l)&&!/\d,\d/.test(l))?l.split(','):[l]);
+  const out=[];
+  for(let l of linhas){
+    l=l.replace(/^[\s\-–—*+>☐□■▪○●✓✔\[\]()]+/,'').replace(/^\d{1,2}\s*[.)-]\s+/,'').replace(/[|_~=]+/g,' ').replace(/\s{2,}/g,' ').trim();
+    if(l.length<2||!/[a-zà-úç]{2}/i.test(l)||/^(lista|compras|lista de compras|mercado|supermercado|total|data|obs)\b:?$/i.test(l))continue;
+    let q='',m=l.match(new RegExp('^(\\d+(?:[.,]\\d+)?\\s*(?:'+UN+')?\\.?)\\s+(?:de\\s+)?(.+)$','i'));
+    if(m){q=m[1].trim();l=m[2]}
+    else{m=l.match(new RegExp('^(.+?)\\s*[-–:(]?\\s*(\\d+(?:[.,]\\d+)?\\s*(?:'+UN+')?)\\.?\\)?$','i'));if(m&&m[1].trim().length>1&&!/\d$/.test(m[1].trim())){l=m[1];q=m[2].trim()}}
+    l=l.replace(/[.:;,\-–]+$/,'').trim();if(l.length<2)continue;
+    const nome=l.charAt(0).toUpperCase()+l.slice(1).toLowerCase();
+    if(out.some(x=>x.nome.toLowerCase()===nome.toLowerCase()))continue;
+    out.push({nome,qtd:q.replace(/\s+/g,' '),sec:SECAUTO[nome]||secDe(nome)||'Outros',on:true});
+  }
+  return out;
+}
+const carregaScript=src=>new Promise((ok,err)=>{if(document.querySelector(`script[src="${src}"]`)){ok();return}const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>err(new Error('script'));document.head.append(s)});
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';
+async function ocr(img){
+  await carregaScript(TESS);
+  const w=await Tesseract.createWorker('por',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por@1.0.0/4.0.0_best_int',
+    logger:m=>{if(m.status==='recognizing text'){impStatus='Lendo a imagem… '+Math.round(m.progress*100)+'%';const p=document.querySelector('#tab-comp .legend[data-imp]');if(p)p.textContent=impStatus}}});
+  const r=await w.recognize(img);await w.terminate();return r.data.text||'';
+}
+async function lePdf(file){
+  await carregaScript(PDFJS);pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let txt='';
+  for(let i=1;i<=Math.min(pdf.numPages,10);i++){const pg=await pdf.getPage(i),tc=await pg.getTextContent();
+    let lastY=null;tc.items.forEach(it=>{const y=Math.round(it.transform[5]);txt+=(lastY!==null&&Math.abs(y-lastY)>3?'\n':' ')+it.str;lastY=y});txt+='\n';
+    if(txt.replace(/\s/g,'').length<8){impStatus=`Página ${i}: PDF escaneado, lendo como imagem…`;renderCompras();
+      const v=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;txt+=await ocr(c)+'\n'}}
+  return txt;
+}
+async function importaArquivo(f){
+  impItens=[];impStatus='Abrindo '+f.name+'…';renderCompras();
+  try{
+    let txt='';
+    if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name))txt=await lePdf(f);
+    else if(/^image\//.test(f.type)){impStatus='Preparando a leitura da foto (a primeira vez demora um pouco)…';renderCompras();txt=await ocr(f)}
+    else if(/^text\//.test(f.type))txt=await f.text();
+    else throw new Error('tipo');
+    impItens=parseLista(txt);
+    impStatus=impItens.length?`Encontrei ${impItens.length} itens. Desmarque o que não for da lista e corrija os nomes se precisar.`:'Não encontrei itens. Tente uma foto mais nítida, com boa luz, ou use "Colar texto".';
+  }catch(x){impStatus=x&&x.message==='tipo'?'Envie uma foto (JPG, PNG) ou um PDF.':'Não foi possível ler o arquivo agora. Confira a internet e tente de novo, ou use "Colar texto".'}
+  renderCompras();
+}
+document.addEventListener('change',e=>{if(e.target.id==='cImp'){const f=e.target.files[0];e.target.value='';if(f)importaArquivo(f)}
+  else if(e.target.dataset?.impn!==undefined){const x=impItens[+e.target.dataset.impn];if(x){x.nome=e.target.value.trim();x.sec=SECAUTO[x.nome]||secDe(x.nome)||x.sec}}
+  else if(e.target.dataset?.impq!==undefined){const x=impItens[+e.target.dataset.impq];if(x)x.qtd=e.target.value.trim()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ctxt],[data-clertxt],[data-imptog],[data-impadd],[data-impcanc]');if(!b)return;const d=b.dataset;
+  if(d.ctxt){impTxtAberto=!impTxtAberto;renderCompras();if(impTxtAberto)$('cTxt')?.focus()}
+  else if(d.clertxt){impItens=parseLista($('cTxt').value);impTxtAberto=false;impStatus=impItens.length?`Encontrei ${impItens.length} itens. Confira antes de adicionar.`:'Não encontrei itens no texto.';renderCompras()}
+  else if(d.imptog!==undefined){const x=impItens[+d.imptog];if(x){x.on=!x.on;renderCompras()}}
+  else if(d.impadd){const sel=impItens.filter(x=>x.on&&x.nome);sel.forEach(x=>addCompra(x.nome,x.qtd,x.sec==='Outros'?'':x.sec));impStatus=`${sel.length} itens adicionados à lista.`;impItens=[];renderCompras()}
+  else if(d.impcanc){impItens=[];impStatus='';renderCompras()}});
+
 function renderCompras(){
-  if(document.activeElement?.dataset?.cpr)return;
+  if(document.activeElement?.dataset?.cpr||document.activeElement?.id==='cTxt'||document.activeElement?.dataset?.impn!==undefined||document.activeElement?.dataset?.impq!==undefined)return;
   const vN=$('cNome')?.value||'',vQ=$('cQtd')?.value||'';
   const its=Object.values(S.comp||{}),pend=its.filter(c=>!c.ok),feitos=its.filter(c=>c.ok).sort((a,b)=>(b.okEm||0)-(a.okEm||0));
   const tot=feitos.reduce((s,c)=>s+(+c.preco||0),0),p=its.length?feitos.length/its.length*100:0;
@@ -651,6 +721,13 @@ function renderCompras(){
     <form class="addbar" id="cAdd"><input id="cNome" placeholder="O que precisa comprar?" autocomplete="off" aria-label="Item"><input id="cQtd" placeholder="Qtd." autocomplete="off" aria-label="Quantidade"><button class="btn" aria-label="Adicionar">+</button></form>
     <div class="secs" role="group" aria-label="Seção do mercado">${SECS.map(x=>`<button type="button" data-csec="${esc(x)}" aria-pressed="${x===compSec}">${esc(x)}</button>`).join('')}</div>
     ${rec.length?`<div class="legend">Toque para adicionar rápido</div><div class="chips">${rec.map(n=>`<button type="button" data-csug="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`:''}
+  </div>
+  <div class="card"><h3>Importar lista</h3><p class="legend" style="margin:-6px 0 12px">Tire uma foto da lista escrita, envie um PDF ou cole o texto. Você confere os itens antes de adicionar.</p>
+    <div class="acts"><label class="btn ghost" style="display:grid;place-items:center;cursor:pointer;flex:1 1 140px;color:var(--ink)">Foto ou PDF<input type="file" id="cImp" accept="image/*,application/pdf" hidden></label><button type="button" class="btn ghost" data-ctxt="1" style="flex:1 1 140px">Colar texto</button></div>
+    ${impTxtAberto?`<textarea id="cTxt" rows="6" placeholder="Um item por linha. Ex.: 2 kg arroz" style="width:100%;margin-top:10px;background:var(--soft);border:1.5px solid transparent;border-radius:14px;padding:12px;font:inherit;font-size:16px;color:inherit"></textarea><div class="acts" style="margin-top:8px"><button type="button" class="btn" data-clertxt="1">Ler texto</button></div>`:''}
+    ${impStatus?`<p class="legend" data-imp="1" style="margin:10px 0 0">${esc(impStatus)}</p>`:''}
+    ${impItens.length?`<div class="sh">Confira os itens encontrados (${impItens.filter(x=>x.on).length} marcados)</div><ul class="ck">${impItens.map((x,i)=>`<li style="grid-template-columns:44px minmax(0,1fr) 5.5em"><button class="box" type="button" data-imptog="${i}" aria-pressed="${x.on}" aria-label="Incluir ${esc(x.nome)}"><i style="${x.on?'background:var(--c-inv);border-color:var(--c-inv)':''}">${x.on?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>':''}</i></button><div><input data-impn="${i}" value="${esc(x.nome)}" aria-label="Nome do item" style="min-height:40px;padding:6px 10px"><div class="q">${esc(x.sec)}</div></div><input data-impq="${i}" value="${esc(x.qtd)}" placeholder="Qtd." aria-label="Quantidade" style="min-height:40px;padding:6px 8px"></li>`).join('')}</ul>
+    <div class="acts" style="margin-top:12px"><button type="button" class="btn" data-impadd="1">Adicionar ${impItens.filter(x=>x.on).length} itens à lista</button><button type="button" class="btn ghost" data-impcanc="1">Descartar</button></div>`:''}
   </div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Para comprar</h3><span class="legend">${feitos.length} de ${its.length} no carrinho</span></div>
     <div class="seg" style="margin:10px 0 6px" role="group" aria-label="Organizar lista"><button type="button" data-cvis="secao" aria-pressed="${compVis==='secao'}">Por seção</button><button type="button" data-cvis="data" aria-pressed="${compVis==='data'}">Por data</button></div>
