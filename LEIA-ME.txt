@@ -1,0 +1,43 @@
+NOSSA CASA: como colocar no ar com os dados compartilhados
+
+PARTE 1: Planilha dos dados (uma vez só, uns 10 minutos)
+1. No Google Drive (conta reinaldo.martins.souza@educacao.mg.gov.br ou a sua conta pessoal),
+   crie uma Planilha nova chamada "Nossa Casa - Dados".
+2. Na planilha: Extensões > Apps Script.
+3. Apague o que aparecer e cole todo o conteúdo do arquivo planilha/codigo-da-planilha.gs.
+4. (A senha da casa não vai no código: ela é criada no primeiro acesso pelo app.)
+5. Salve (ícone de disquete).
+6. Clique em Implantar > Nova implantação > engrenagem > App da Web.
+   Executar como: Eu.   Quem pode acessar: Qualquer pessoa.
+   Clique em Implantar e autorize com sua conta Google.
+   (Se aparecer "O Google não verificou este app": Avançado > Acessar.)
+7. Copie o "URL do app da Web" (termina em /exec).
+   Sem a senha da casa, ninguém consegue ler nem gravar os dados, mesmo com esse endereço.
+
+PARTE 2: Publicar o app no GitHub Pages
+1. Abra o arquivo config.js e cole o endereço entre as aspas:
+   window.CASA_SERVIDOR = "https://script.google.com/macros/s/..../exec";
+2. Crie um repositório novo no GitHub chamado nossa-casa e envie TODOS os arquivos
+   desta pasta (index.html, config.js, manifest.webmanifest, sw.js, os ícones e a pasta planilha).
+3. Settings > Pages > Branch: main > Save. Em 1 ou 2 minutos o endereço fica pronto:
+   https://reinaldomartinssouza-spec.github.io/nossa-casa/
+
+PARTE 3: Instalar nos celulares
+1. Abra o endereço no Chrome do Android.
+2. No primeiro acesso de todos, crie a senha da casa. Nos outros celulares, digite essa senha (só na primeira vez).
+3. Toque nos três pontinhos > Instalar app (ou Adicionar à tela inicial).
+4. Na aba Finanças, em "Quem está lançando", cada um toca no próprio nome uma vez.
+
+TRAZER OS GASTOS FIXOS DO APP DO CLAUDE
+No fim da aba Finanças, em "Backup e conexão", toque em "Importar backup" e escolha
+o arquivo nossa-casa-backup-inicial.json (enviado separadamente, não fica no GitHub).
+
+USO NO DIA A DIA
+- Tudo o que um lança aparece para o outro em alguns segundos (o app confere a planilha
+  a cada 12 segundos e sempre que é aberto).
+- Sem internet, o app continua funcionando e envia os lançamentos quando a conexão voltar.
+- "Baixar backup" salva uma cópia de tudo em um arquivo. Vale fazer uma vez por mês.
+- A planilha guarda tudo na aba "Dados". Não edite essa aba à mão.
+
+ATUALIZAR O APP: troque o index.html no GitHub. Os celulares pegam a versão nova
+quando abrirem o app com internet.
