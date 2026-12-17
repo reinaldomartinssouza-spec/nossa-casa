@@ -582,7 +582,10 @@ document.addEventListener('submit',e=>{if(e.target.id!=='fCons')return;e.prevent
 const SECS=['Mercearia','Hortifruti','Açougue','Padaria','Frios e laticínios','Bebidas','Limpeza','Higiene','Pet','Outros'];
 const SUG=['Arroz','Feijão','Leite','Café','Açúcar','Óleo','Ovos','Pão','Banana','Tomate','Cebola','Alho','Batata','Frango','Carne moída','Queijo','Manteiga','Papel higiênico','Sabão em pó','Detergente','Creme dental','Ração','Areia do gato'];
 const SECAUTO={'Banana':'Hortifruti','Tomate':'Hortifruti','Cebola':'Hortifruti','Alho':'Hortifruti','Batata':'Hortifruti','Frango':'Açougue','Carne moída':'Açougue','Pão':'Padaria','Leite':'Frios e laticínios','Queijo':'Frios e laticínios','Manteiga':'Frios e laticínios','Ovos':'Frios e laticínios','Papel higiênico':'Higiene','Creme dental':'Higiene','Sabão em pó':'Limpeza','Detergente':'Limpeza','Ração':'Pet','Areia do gato':'Pet'};
-let compSec='Mercearia';
+let compSec='Mercearia',compVis=(()=>{try{return localStorage.getItem('nc-compvis')}catch(e){return null}})()==='data'?'data':'secao';
+const diaK=ts=>{const d=new Date(ts||0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const diaNome=k=>{const h=new Date(),o=new Date(h.getFullYear(),h.getMonth(),h.getDate()-1);if(k===diaK(h))return 'Hoje';if(k===diaK(o))return 'Ontem';const[y,m,d]=k.split('-').map(Number);const t=new Date(y,m-1,d).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'});return t.charAt(0).toUpperCase()+t.slice(1)};
+const porDia=(l,campo)=>{const g={};l.forEach(c=>{const k=diaK(c[campo]||c.criado);(g[k]=g[k]||[]).push(c)});return Object.keys(g).sort().reverse().map(k=>({sec:diaNome(k),l:g[k].sort((a,b)=>(b[campo]||b.criado)-(a[campo]||a.criado))}))};
 function addCompra(nome,qtd,sec){nome=String(nome||'').trim();if(!nome)return;
   const ja=Object.values(S.comp).find(c=>!c.ok&&c.nome.toLowerCase()===nome.toLowerCase());if(ja)return;
   const id=novoId();put('compras',id,{id,nome,qtd:String(qtd||'').trim(),sec:sec||SECAUTO[nome]||compSec,ok:false,preco:0,criado:Date.now()})}
@@ -593,10 +596,11 @@ function renderCompras(){
   const tot=feitos.reduce((s,c)=>s+(+c.preco||0),0),p=its.length?feitos.length/its.length*100:0;
   const rec=(S.cfg.comprasRecentes||[]).concat(SUG).filter((n,i,a)=>a.findIndex(x=>x.toLowerCase()===n.toLowerCase())===i&&!pend.some(c=>c.nome.toLowerCase()===n.toLowerCase())).slice(0,14);
   const li=c=>`<li class="${c.ok?'ok':''}"><button class="box" data-cok="${esc(c.id)}" aria-label="${c.ok?'Desmarcar':'Marcar como comprado'}: ${esc(c.nome)}" aria-pressed="${!!c.ok}"><i>${c.ok?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>':''}</i></button>
-    <div><div class="nm">${esc(c.nome)}</div>${c.qtd?`<div class="q">${esc(c.qtd)}</div>`:''}</div>
+    <div><div class="nm">${esc(c.nome)}</div>${(c.qtd||compVis==='data')?`<div class="q">${[c.qtd?esc(c.qtd):'',compVis==='data'?esc(c.sec||'Outros')+' · '+new Date(c.criado||0).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''].filter(Boolean).join(' · ')}</div>`:''}</div>
     ${c.ok?`<input class="pr num" inputmode="decimal" data-cpr="${esc(c.id)}" placeholder="R$" value="${c.preco?fmtIn(c.preco):''}" aria-label="Preço pago">`:'<span></span>'}
     <button class="xx" data-cdel="${esc(c.id)}" aria-label="Remover ${esc(c.nome)}">×</button></li>`;
-  const grupos=SECS.concat([...new Set(pend.map(c=>c.sec))].filter(x=>!SECS.includes(x))).map(sec=>({sec,l:pend.filter(c=>(c.sec||'Outros')===sec).sort((a,b)=>a.criado-b.criado)})).filter(g=>g.l.length);
+  const gruposSec=SECS.concat([...new Set(pend.map(c=>c.sec))].filter(x=>!SECS.includes(x))).map(sec=>({sec,l:pend.filter(c=>(c.sec||'Outros')===sec).sort((a,b)=>a.criado-b.criado)})).filter(g=>g.l.length);
+  const grupos=compVis==='data'?porDia(pend,'criado'):gruposSec;
   const foco=document.activeElement?.id;
   $('tab-comp').innerHTML=`
   <div class="mesbar"><h2 style="text-align:left;color:var(--ink)">Lista de compras</h2></div>
@@ -606,20 +610,22 @@ function renderCompras(){
     ${rec.length?`<div class="legend">Toque para adicionar rápido</div><div class="chips">${rec.map(n=>`<button type="button" data-csug="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`:''}
   </div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">Para comprar</h3><span class="legend">${feitos.length} de ${its.length} no carrinho</span></div>
+    <div class="seg" style="margin:10px 0 6px" role="group" aria-label="Organizar lista"><button type="button" data-cvis="secao" aria-pressed="${compVis==='secao'}">Por seção</button><button type="button" data-cvis="data" aria-pressed="${compVis==='data'}">Por data</button></div>
     <div class="prog"><i style="width:${p}%"></i></div>
     ${grupos.length?grupos.map(g=>`<div class="sh">${esc(g.sec)}</div><ul class="ck">${g.l.map(li).join('')}</ul>`).join(''):`<div class="empty">${its.length?'Tudo comprado! 🛒':'A lista está vazia. Adicione o primeiro item acima.'}</div>`.replace(' 🛒','')}
   </div>
   ${feitos.length?`<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3 style="margin:0">No carrinho</h3><b class="num">${brl(tot)}</b></div><p class="legend" style="margin:4px 0 8px">Se quiser, anote o preço de cada item para somar o total da compra.</p>
-    <ul class="ck">${feitos.map(li).join('')}</ul>
+    ${compVis==='data'?porDia(feitos,'okEm').map(g=>`<div class="sh">Comprado: ${esc(g.sec)}</div><ul class="ck">${g.l.map(li).join('')}</ul>`).join(''):`<ul class="ck">${feitos.map(li).join('')}</ul>`}
     <div class="acts" style="margin-top:14px">${tot?`<button class="btn" data-cfin="1">Lançar ${brl(tot)} nos gastos do mês</button>`:''}<button class="btn ghost" data-cclr="1">Limpar comprados</button></div></div>`:''}`;
   $('cAdd').onsubmit=e=>{e.preventDefault();addCompra($('cNome').value,$('cQtd').value);$('cNome').value='';$('cQtd').value='';$('cNome').focus()};
   $('cNome').value=vN;$('cQtd').value=vQ;
   if(foco==='cNome')$('cNome').focus();
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-cok],[data-cdel],[data-csec],[data-csug],[data-cclr],[data-cfin]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cok],[data-cdel],[data-csec],[data-csug],[data-cclr],[data-cfin],[data-cvis]');if(!b)return;const d=b.dataset;
   if(d.cok){const c=S.comp[d.cok];if(c)put('compras',c.id,{...c,ok:!c.ok,okEm:Date.now()})}
   else if(d.cdel)delComp(d.cdel);
   else if(d.csec){compSec=d.csec;renderCompras()}
+  else if(d.cvis){compVis=d.cvis;try{localStorage.setItem('nc-compvis',compVis)}catch(x){}renderCompras()}
   else if(d.csug)addCompra(d.csug);
   else if(d.cfin){const f=Object.values(S.comp).filter(c=>c.ok),tot=f.reduce((s,c)=>s+(+c.preco||0),0);if(!tot)return;
     const id=novoId(),k=mk(new Date().getFullYear(),new Date().getMonth());put('lancamentos',id,{id,quem,tipo:'gasto',mes:k,valor:Math.round(tot*100)/100,desc:'Compras do mercado',cat:'Casa',criado:Date.now()});
