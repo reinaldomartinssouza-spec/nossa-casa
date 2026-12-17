@@ -221,16 +221,6 @@ details.tbl summary{color:var(--mute);font-size:13px;padding-top:12px}
 <section id="tab-comp" hidden></section>
 <section id="tab-ano" hidden></section>
 </main>
-<div class="wrap" id="rodape"><div class="card"><h3>Backup e conexão</h3>
-  <p class="legend" id="nuvemInfo" style="margin:-6px 0 12px"></p>
-  <div class="acts"><button class="btn ghost" id="bkExp" type="button">Baixar backup</button><label class="btn ghost" style="display:grid;place-items:center;cursor:pointer;flex:1 1 200px;color:var(--ink);font-size:16px">Importar backup<input type="file" id="bkImp" accept=".json,application/json" hidden></label><button class="btn ghost" id="sairNuvem" type="button">Trocar senha da casa</button></div>
-  <p class="legend" id="bkMsg" style="margin:10px 0 0"></p></div></div>
-<div id="gate" hidden style="position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px">
-  <form class="card" id="gateF" style="width:min(420px,100%)"><h3 style="font-size:24px">Nossa Casa</h3>
-  <p class="legend" id="gateTxt" style="margin:-4px 0 16px">Digite a senha da casa para ver e lançar os dados compartilhados. Ela fica guardada neste aparelho.</p>
-  <label>Senha da casa<input id="gateK" type="password" autocomplete="current-password" required></label>
-  <p class="legend" id="gateMsg" style="min-height:20px;margin:8px 0"></p>
-  <div class="acts"><button class="btn" id="gateBtn">Entrar</button><button class="btn ghost" type="button" id="gateLocal">Usar só neste aparelho</button></div></form></div>
 
 <div class="wrap" id="finExtra">
   <div class="card"><h3>Para onde vai a sobra</h3>
@@ -265,6 +255,25 @@ details.tbl summary{color:var(--mute);font-size:13px;padding-top:12px}
   <div class="card" id="fech"></div>
 </div>
 
+<div class="wrap" id="rodape"><div class="card"><h3>Backup e conexão</h3>
+  <p class="legend" id="nuvemInfo" style="margin:-6px 0 12px"></p>
+  <div class="acts"><button class="btn ghost" id="bkExp" type="button">Baixar backup</button><label class="btn ghost" style="display:grid;place-items:center;cursor:pointer;flex:1 1 200px;color:var(--ink);font-size:16px">Importar backup<input type="file" id="bkImp" accept=".json,application/json" hidden></label><button class="btn ghost" id="sairNuvem" type="button">Sair / entrar com outra senha</button></div>
+  <p class="legend" id="bkMsg" style="margin:10px 0 0"></p></div>
+  <div class="card" id="acesso" hidden><h3>Senhas de acesso</h3>
+  <p class="legend" id="acInfo" style="margin:-6px 0 12px"></p>
+  <div class="acts" id="acConv"></div>
+  <div class="fc-note" id="acCod" hidden></div>
+  <details style="margin-top:12px"><summary>Trocar a minha senha</summary>
+    <form class="lanc" id="acTroca" style="margin-top:10px"><label class="full">Nova senha (mínimo 6 caracteres)<input type="password" id="acNova" autocomplete="new-password"></label><div class="acts full"><button class="btn ghost">Salvar nova senha</button></div></form></details>
+  <p class="legend" id="acMsg" style="margin:10px 0 0"></p></div></div>
+<div id="gate" hidden style="position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px">
+  <form class="card" id="gateF" style="width:min(420px,100%)"><h3 style="font-size:24px">Nossa Casa</h3>
+  <p class="legend" id="gateTxt" style="margin:-4px 0 16px">Digite a sua senha para ver e lançar os dados da casa. Ela fica guardada neste aparelho.</p>
+  <label id="gateCodL" hidden>Código do convite<input id="gateCod" inputmode="numeric" autocomplete="one-time-code" placeholder="6 números"></label>
+  <label><span id="gateKL">Senha</span><input id="gateK" type="password" autocomplete="current-password" required></label>
+  <p class="legend" id="gateMsg" style="min-height:20px;margin:8px 0"></p>
+  <div class="acts"><button class="btn" id="gateBtn">Entrar</button><button class="btn ghost" type="button" id="gateLocal">Usar só neste aparelho</button></div>
+  <p style="margin:14px 0 0;text-align:center"><button type="button" class="mini" id="gateConv">Recebi um convite: criar a minha senha</button></p></form></div>
 <div id="tip" role="tooltip"></div>
 <script>
 {
@@ -846,14 +855,19 @@ const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v
 async function chamaGet(q){return chamaPost(q)}
 async function infoSrv(){const r=await fetch(SRV+'?a=info',{cache:'no-store',credentials:'omit'});return r.json()}
 async function chamaPost(o){const r=await fetch(SRV,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)});return r.json()}
+const entrouComo=n=>{if(!n)return;lsS('nc-nome',n);if(typeof PESSOAS!=='undefined'&&PESSOAS.includes(n)){lsS('nc-quem',n);try{quem=n;renderQuem()}catch(x){}}};
 function pedeSenha(){return new Promise(async res=>{const g=$('gate');g.hidden=false;setTimeout(()=>$('gateK').focus(),50);
-  let criar=false;try{const i=await infoSrv();criar=i&&i.configurado===false}catch(x){}
-  if(criar){$('gateTxt').textContent='Primeiro acesso: crie a senha da casa (mínimo 6 caracteres). Depois, a outra pessoa só digita essa mesma senha.';$('gateBtn').textContent='Criar senha da casa';$('gateK').autocomplete='new-password'}
+  let criar=false,conv=false;
+  $('gateConv').onclick=()=>{conv=!conv;$('gateCodL').hidden=!conv;$('gateKL').textContent=conv?'Crie a sua senha (mínimo 6 caracteres)':'Senha';$('gateBtn').textContent=conv?'Criar a minha senha':'Entrar';$('gateConv').textContent=conv?'Já tenho senha':'Recebi um convite: criar a minha senha';$('gateK').autocomplete=conv?'new-password':'current-password';$('gateMsg').textContent='';(conv?$('gateCod'):$('gateK')).focus()};try{const i=await infoSrv();criar=i&&i.configurado===false}catch(x){}
+  if(criar){$('gateTxt').textContent='Primeiro acesso: crie a sua senha (mínimo 6 caracteres). Depois você gera um convite para a outra pessoa criar a dela.';$('gateBtn').textContent='Criar senha';$('gateConv').hidden=true;$('gateK').autocomplete='new-password'}
   $('gateLocal').onclick=()=>{g.hidden=true;lsS('nc-local','1');res(null)};
   $('gateF').onsubmit=async e=>{e.preventDefault();const k=$('gateK').value.trim();$('gateMsg').textContent='Conferindo…';
+    if(conv){if(k.length<6){$('gateMsg').textContent='Use pelo menos 6 caracteres.';return}
+      try{const j=await chamaPost({a:'aceitar',codigo:$('gateCod').value.trim(),novaSenha:k});if(!j.ok){$('gateMsg').textContent=j.erro==='convite'?'Código inválido ou vencido. Peça um novo convite.':'Não foi possível criar a senha.';return}
+        lsS('nc-chave',k);lsS('nc-local',null);entrouComo(j.nome);g.hidden=true;res(k)}catch(x){$('gateMsg').textContent='Sem conexão com a planilha.'}return}
     if(criar){if(k.length<6){$('gateMsg').textContent='Use pelo menos 6 caracteres.';return}
       try{const j=await chamaPost({a:'setup',k});if(!j.ok){$('gateMsg').textContent=j.erro==='ja'?'A senha já foi criada em outro aparelho. Digite a senha da casa.':'Não foi possível criar a senha.';criar=false;$('gateBtn').textContent='Entrar';return}}catch(x){$('gateMsg').textContent='Sem conexão com a planilha.';return}}
-    try{const j=await chamaGet({a:'check',k});if(j.ok){lsS('nc-chave',k);lsS('nc-local',null);g.hidden=true;res(k)}else $('gateMsg').textContent='Senha incorreta.'}
+    try{const j=await chamaGet({a:'check',k});if(j.ok){entrouComo(j.nome);lsS('nc-chave',k);lsS('nc-local',null);g.hidden=true;res(k)}else $('gateMsg').textContent='Senha incorreta.'}
     catch(x){$('gateMsg').textContent='Sem conexão com a planilha. Confira a internet e tente de novo.'}}})}
 function criaNuvem(k){
   let C;try{C=JSON.parse(lsG('nc-cache')||'null')}catch(e){}C=C&&C.docs?C:{docs:{},t:0};
@@ -888,10 +902,28 @@ function criaNuvem(k){
 async function obtemNuvem(){
   if(!SRV){$('nuvemInfo').textContent='Modo só neste aparelho: a planilha ainda não foi configurada (config.js).';return null}
   let k=lsG('nc-chave');
-  if(!k){if(lsG('nc-local')){$('nuvemInfo').textContent='Usando só neste aparelho. Toque em "Trocar senha da casa" para conectar à planilha.';return null}k=await pedeSenha()}
-  if(!k){$('nuvemInfo').textContent='Usando só neste aparelho. Toque em "Trocar senha da casa" para conectar à planilha.';return null}
+  if(!k){if(lsG('nc-local')){$('nuvemInfo').textContent='Usando só neste aparelho. Toque em "Sair / entrar com outra senha" para conectar à planilha.';return null}k=await pedeSenha()}
+  if(!k){$('nuvemInfo').textContent='Usando só neste aparelho. Toque em "Sair / entrar com outra senha" para conectar à planilha.';return null}
   $('nuvemInfo').textContent='Conectado à planilha da casa: o que um lança aparece para o outro em alguns segundos.';
+  montaAcesso(k);
   return criaNuvem(k);
+}
+async function montaAcesso(k){
+  $('acesso').hidden=false;
+  try{const j=await chamaPost({a:'usuarios',k});if(!j.ok){$('acInfo').textContent='Não foi possível ver as senhas agora.';return}
+    entrouComo(j.voce);
+    const sem=(typeof PESSOAS!=='undefined'?PESSOAS:[]).filter(n=>!j.nomes.includes(n));
+    $('acInfo').textContent=`Você entrou como ${j.voce}. Têm senha própria: ${j.nomes.join(' e ')}.`+(sem.length?` Falta: ${sem.join(', ')}.`:'');
+    $('acConv').innerHTML=(typeof PESSOAS!=='undefined'?PESSOAS:[]).filter(n=>n!==j.voce).map(n=>`<button class="btn ghost" type="button" data-conv="${esc(n)}">${j.nomes.includes(n)?'Novo convite para ':'Criar convite para '}${esc(n)}</button>`).join('');
+  }catch(x){$('acInfo').textContent='Sem conexão com a planilha.'}
+  $('acConv').onclick=async e=>{const b=e.target.closest('[data-conv]');if(!b)return;const n=b.dataset.conv;
+    try{const j=await chamaPost({a:'convite',k,nome:n});if(!j.ok)throw 0;
+      const box=$('acCod');box.hidden=false;box.textContent='';
+      const t=document.createElement('div');t.innerHTML=`Código do convite para <b>${esc(n)}</b>: <b style="font-size:24px;letter-spacing:.12em">${esc(j.codigo)}</b><br>Vale por 24 horas e só pode ser usado uma vez. No celular dela: abra ${esc(location.href.split('#')[0])}, toque em "Recebi um convite", digite o código e crie a senha.`;box.append(t);
+      const c=document.createElement('button');c.className='mini';c.type='button';c.style.marginTop='8px';c.textContent='Copiar mensagem';c.onclick=async()=>{try{await navigator.clipboard.writeText(`Nossa Casa: abra ${location.href.split('#')[0]} , toque em "Recebi um convite: criar a minha senha" e use o código ${j.codigo} (vale 24 horas).`);c.textContent='Copiado!'}catch(x){c.textContent='Não foi possível copiar'}};box.append(c);
+    }catch(x){$('acMsg').textContent='Não foi possível criar o convite.'}};
+  $('acTroca').onsubmit=async e=>{e.preventDefault();const n=$('acNova').value;if(n.length<6){$('acMsg').textContent='Use pelo menos 6 caracteres.';return}
+    try{const j=await chamaPost({a:'trocar',k,novaSenha:n});if(!j.ok)throw 0;lsS('nc-chave',n);$('acNova').value='';$('acMsg').textContent='Senha trocada. Use a nova senha nos outros aparelhos.';setTimeout(()=>location.reload(),1500)}catch(x){$('acMsg').textContent='Não foi possível trocar a senha.'}};
 }
 $('sairNuvem').onclick=()=>{lsS('nc-chave',null);lsS('nc-local',null);location.reload()};
 $('bkExp').onclick=()=>{const docs={};

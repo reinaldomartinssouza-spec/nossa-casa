@@ -24,7 +24,8 @@ PARTE 2: Publicar o app no GitHub Pages
 
 PARTE 3: Instalar nos celulares
 1. Abra o endereço no Chrome do Android.
-2. No primeiro acesso de todos, crie a senha da casa. Nos outros celulares, digite essa senha (só na primeira vez).
+2. Cada pessoa tem a própria senha. Quem já tem acesso gera um convite em Finanças > Senhas de acesso;
+   no celular da outra pessoa, toque em "Recebi um convite", digite o código e crie a senha.
 3. Toque nos três pontinhos > Instalar app (ou Adicionar à tela inicial).
 4. Na aba Finanças, em "Quem está lançando", cada um toca no próprio nome uma vez.
 

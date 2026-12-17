@@ -1,38 +1,82 @@
 // =====================================================
-// NOSSA CASA: servidor dos dados (Google Planilhas)
+// NOSSA CASA: servidor dos dados (Google Planilhas) · versão 3
 // =====================================================
-// Implantar > Nova implantação > App da Web | Executar como: Eu | Quem pode acessar: Qualquer pessoa.
-// A senha da casa NÃO fica neste código: ela é criada no primeiro acesso pelo app
-// e guardada (só o resumo criptográfico) nas propriedades do script.
-// Para trocar a senha: Configurações do projeto > Propriedades do script > apague "HASH_SENHA"
-// e crie uma nova pelo app.
+// Implantar > Gerenciar implantações > editar > Nova versão | Executar como: Eu | Qualquer pessoa.
+// Cada pessoa tem a própria senha. As senhas NÃO ficam neste código: só um resumo
+// criptográfico é guardado nas propriedades do script (USUARIOS).
+// A primeira senha é criada pelo app; as outras pessoas entram com um convite
+// gerado no app por quem já tem acesso.
 // =====================================================
-const PLANILHA_ID = '108bNI448uichX4SZVU3X-VXDRVUFXMq16DKfmhxEm5w'; // preencha só se o script não foi criado pela própria planilha
+const PLANILHA_ID = '108bNI448uichX4SZVU3X-VXDRVUFXMq16DKfmhxEm5w';
+const PRIMEIRO_USUARIO = 'Reinaldo';
 
 function doGet(e) {
-  return saida({ ok: true, app: 'Nossa Casa', v: 2, configurado: !!props().getProperty('HASH_SENHA') });
+  return saida({ ok: true, app: 'Nossa Casa', v: 3, configurado: Object.keys(usuarios()).length > 0 });
 }
 
 function doPost(e) {
   let d;
   try { d = JSON.parse(e.postData.contents); } catch (err) { return saida({ ok: false, erro: 'json' }); }
-  const p = props(), h = p.getProperty('HASH_SENHA');
+  const p = props();
   if (d.a === 'setup') {
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
-      if (p.getProperty('HASH_SENHA')) return saida({ ok: false, erro: 'ja' });
+      if (Object.keys(usuarios()).length) return saida({ ok: false, erro: 'ja' });
       if (!d.k || String(d.k).length < 6) return saida({ ok: false, erro: 'curta' });
-      const sal = Utilities.getUuid();
-      p.setProperty('SAL', sal); p.setProperty('HASH_SENHA', resumo(d.k, sal));
-      return saida({ ok: true });
+      const u = {}; u[PRIMEIRO_USUARIO] = novoHash(d.k); salvarUsuarios(u);
+      return saida({ ok: true, nome: PRIMEIRO_USUARIO });
     } finally { lock.releaseLock(); }
   }
-  const valida = !!h && resumo(d.k || '', p.getProperty('SAL')) === h;
-  if (d.a === 'check') return saida({ ok: valida, semSenha: !h });
-  if (!valida) return saida({ ok: false, erro: 'chave' });
+  if (d.a === 'aceitar') {
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      const c = JSON.parse(p.getProperty('CONVITE') || 'null');
+      if (!c || Date.now() > c.exp || String(d.codigo || '').trim() !== c.codigo) return saida({ ok: false, erro: 'convite' });
+      if (!d.novaSenha || String(d.novaSenha).length < 6) return saida({ ok: false, erro: 'curta' });
+      const u = usuarios(); u[c.nome] = novoHash(d.novaSenha); salvarUsuarios(u);
+      p.deleteProperty('CONVITE');
+      return saida({ ok: true, nome: c.nome });
+    } finally { lock.releaseLock(); }
+  }
+  const quem = quemE(d.k);
+  if (d.a === 'check') return saida({ ok: !!quem, nome: quem || null });
+  if (!quem) return saida({ ok: false, erro: 'chave' });
   if (d.a === 'desde') return saida(desde(Number(d.t) || 0));
   if (d.a === 'ops') return saida(gravar(d.ops || []));
+  if (d.a === 'usuarios') return saida({ ok: true, nomes: Object.keys(usuarios()), voce: quem });
+  if (d.a === 'convite') {
+    const nome = String(d.nome || '').trim().slice(0, 40);
+    if (!nome) return saida({ ok: false, erro: 'nome' });
+    const codigo = String(Math.floor(100000 + Math.random() * 900000));
+    p.setProperty('CONVITE', JSON.stringify({ codigo: codigo, nome: nome, exp: Date.now() + 24 * 3600 * 1000, por: quem }));
+    return saida({ ok: true, codigo: codigo, nome: nome });
+  }
+  if (d.a === 'trocar') {
+    if (!d.novaSenha || String(d.novaSenha).length < 6) return saida({ ok: false, erro: 'curta' });
+    const u = usuarios(); u[quem] = novoHash(d.novaSenha); salvarUsuarios(u);
+    return saida({ ok: true });
+  }
+  if (d.a === 'remover') {
+    const u = usuarios(); if (!u[d.nome] || d.nome === quem) return saida({ ok: false, erro: 'nome' });
+    delete u[d.nome]; salvarUsuarios(u); return saida({ ok: true });
+  }
   return saida({ ok: false, erro: 'acao' });
+}
+
+function usuarios() {
+  const p = props(); let u = JSON.parse(p.getProperty('USUARIOS') || 'null');
+  if (!u) { // migra a senha única da versão 2
+    u = {}; const h = p.getProperty('HASH_SENHA'), s = p.getProperty('SAL');
+    if (h) { u[PRIMEIRO_USUARIO] = { sal: s, hash: h }; salvarUsuarios(u); }
+  }
+  return u;
+}
+function salvarUsuarios(u) { props().setProperty('USUARIOS', JSON.stringify(u)); }
+function novoHash(k) { const sal = Utilities.getUuid(); return { sal: sal, hash: resumo(k, sal) }; }
+function quemE(k) {
+  if (!k) return null; const u = usuarios();
+  for (const nome in u) if (resumo(k, u[nome].sal) === u[nome].hash) return nome;
+  return null;
 }
 
 function desde(t) {
